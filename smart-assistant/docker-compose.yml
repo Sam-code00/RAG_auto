@@ -1,0 +1,67 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+    restart: unless-stopped
+
+  pull-models:
+    image: ollama/ollama:latest
+    depends_on:
+      - ollama
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+    volumes:
+      - ollama:/root/.ollama
+    entrypoint: ["/bin/sh", "-lc"]
+    command: >
+      "until ollama list >/dev/null 2>&1; do sleep 1; done;
+       ollama pull mistral:7b;
+       ollama pull qwen3-vl:8b;
+       ollama pull nomic-embed-text;
+       echo 'All Ollama models pulled.'"
+    restart: "no"
+
+  smart-mcp:
+    build:
+      context: .
+      dockerfile: dockerfile.mcp
+    ports:
+      - "9099:9099"
+      - "9100:9100"
+    volumes:
+      - models:/app/models
+      - smart-data:/app/data
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+      - SMART_BASE_DIR=/app
+      - SMART_PROJECT_ROOT=/app
+      - MCP_API_PORT=9100
+      - MCP_BACKEND_URL=http://localhost:9100
+    depends_on:
+      - pull-models
+    restart: unless-stopped
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    ports:
+      - "3030:8080"
+    volumes:
+      - open-webui-data:/app/backend/data
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - OPENAI_API_BASE_URLS=http://smart-mcp:9099
+      - OPENAI_API_KEYS=0p3n-w3bu!
+      - WEBUI_AUTH=false
+    depends_on:
+      - ollama
+      - smart-mcp
+    restart: unless-stopped
+
+volumes:
+  ollama:
+  models:
+  smart-data:
+  open-webui-data:

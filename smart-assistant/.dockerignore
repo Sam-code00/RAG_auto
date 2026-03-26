@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+env/
+.vscode/
+.idea/
+.git/
+.gitignore
+.DS_Store
+Thumbs.db
+models/
+data/
+assets/
+ui_app.py

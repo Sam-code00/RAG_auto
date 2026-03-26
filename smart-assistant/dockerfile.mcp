@@ -1,0 +1,49 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    HF_HUB_DISABLE_TELEMETRY=1 \
+    HF_HOME=/app/models/hf \
+    TRANSFORMERS_CACHE=/app/models/hf \
+    TORCH_HOME=/app/models/torch \
+    XDG_CACHE_HOME=/app/models/cache \
+    SMART_BASE_DIR=/app \
+    SMART_PROJECT_ROOT=/app
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg libgl1 libglib2.0-0 libjpeg62-turbo zlib1g libpng16-16 \
+    build-essential git curl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.mcp.txt /app/requirements.mcp.txt
+
+RUN python -m pip install --upgrade pip setuptools wheel && \
+    pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu torch==2.6.0 && \
+    python - <<'PY'
+from pathlib import Path
+src = Path("/app/requirements.mcp.txt").read_text(encoding="utf-8").splitlines()
+filtered = [l for l in src if not l.strip().lower().startswith(("torch==", "torch>=", "torch<"))]
+Path("/app/requirements.filtered.txt").write_text("\n".join(filtered) + "\n", encoding="utf-8")
+PY
+RUN pip install --no-cache-dir -r /app/requirements.filtered.txt
+
+# Clone Open WebUI Pipelines server (only need core server, not heavy deps)
+RUN git clone --depth 1 https://github.com/open-webui/pipelines.git /app/pipelines-server && \
+    pip install --no-cache-dir uvicorn fastapi aiohttp requests passlib[bcrypt] python-multipart
+
+COPY . /app
+
+RUN mkdir -p /app/data/manuals /app/data/images /app/data/index /app/models && \
+    mkdir -p "$HF_HOME" "$TORCH_HOME" "$XDG_CACHE_HOME"
+
+RUN python download_models.py
+
+EXPOSE 9099 9100
+
+COPY entrypoint.sh /app/entrypoint.sh
+RUN chmod +x /app/entrypoint.sh
+
+CMD ["/app/entrypoint.sh"]
